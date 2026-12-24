@@ -289,8 +289,6 @@ class SpeedView(context: Context, attrs: AttributeSet? = null) : View(context, a
         val distanceLine = if (showDistance) distanceLabel(distanceM, unit) else null
         val tripLines = listOfNotNull(statsLine, distanceLine)
         val hintUnderLines = hintLine != null && tripLines.isNotEmpty()
-        val bigSize = digitTextSize(w, h, baseSize, headingSize, smallSize, hintUnderLines)
-        paint.textSize = bigSize
 
         val speed = speedKmh * unit.perKmh
         val tenths = if (!hasFix) 0 else (speed * 10f).roundToInt().coerceAtLeast(0)
@@ -299,6 +297,10 @@ class SpeedView(context: Context, attrs: AttributeSet? = null) : View(context, a
             !hasFix -> "0"
             else -> speed.roundToInt().coerceAtLeast(0).toString()
         }
+        val bigSize = digitTextSize(
+            w, h, baseSize, headingSize, smallSize, hintUnderLines, digits.length
+        )
+        paint.textSize = bigSize
 
         val digitsW =
             if (decimals) decimalWidth(digits.length, bigSize) else paint.measureText(digits)
@@ -613,7 +615,8 @@ class SpeedView(context: Context, attrs: AttributeSet? = null) : View(context, a
     // Reserves room for the enabled label lines whether or not they are showing yet, so the
     // digits do not shrink the moment one of them first appears.
     private fun digitTextSize(
-        w: Float, h: Float, base: Float, headingSize: Float, smallSize: Float, hintUnderLines: Boolean
+        w: Float, h: Float, base: Float, headingSize: Float, smallSize: Float, hintUnderLines: Boolean,
+        wholeDigits: Int
     ): Float {
         val gap = base * 0.10f
         var labelsH = 0f
@@ -622,7 +625,7 @@ class SpeedView(context: Context, attrs: AttributeSet? = null) : View(context, a
         if (rows > 0) labelsH += gap + rows * smallSize * MAX_ADVANCE
         if (hintUnderLines) labelsH += gap + base * 0.11f * HINT_ADVANCE
         // Sized for three whole digits in decimal mode too, so passing 100 does not resize it.
-        val widest = if (decimals) decimalWidth(3, 100f) else refWidth()
+        val widest = if (decimals) decimalWidth(max(3, wholeDigits), 100f) else refWidth()
         val fitWidth = w * 0.94f / widest * 100f
         val fitHeight = ((h * 0.94f - labelsH) / 0.72f).coerceAtLeast(base * 0.3f)
         return min(base * speedScale, min(fitWidth, fitHeight))
