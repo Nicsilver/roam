@@ -11,6 +11,12 @@ object ReleaseNotes {
     fun since(lastSeenCode: Int) = all.filter { it.code > lastSeenCode }
 
     val all = listOf(
+        Release(8, "1.3.0", "2026-12-24", listOf(
+            "Average speed under the readout, off by default; stops don't count",
+            "Trip distance in km, mi or nm, off by default",
+            "The trip, max speed included, is kept when you close the app and starts over after 4 hours away",
+            "Reset trip in settings clears max, average and distance",
+        )),
         Release(7, "1.2.0", "2026-10-28", listOf(
             "Knots as a third speed unit, for boats",
             "Swipe up or down on the speed to change brightness",

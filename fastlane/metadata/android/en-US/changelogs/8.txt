@@ -1,0 +1,1 @@
+Average speed and trip distance under the readout, both off by default. Stops don't count towards the average. The trip, max speed included, is now kept when you close the app and starts over after 4 hours away. Reset trip in settings clears it.
