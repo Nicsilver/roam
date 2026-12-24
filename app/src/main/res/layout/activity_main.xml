@@ -206,6 +206,11 @@
                 android:text="Outline digits" />
 
             <Switch
+                android:id="@+id/swDecimals"
+                style="@style/SettingRow"
+                android:text="Show decimals" />
+
+            <Switch
                 android:id="@+id/swMax"
                 style="@style/SettingRow"
                 android:text="Show max speed" />

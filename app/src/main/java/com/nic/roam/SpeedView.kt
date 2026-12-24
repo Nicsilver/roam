@@ -59,6 +59,7 @@ class SpeedView(context: Context, attrs: AttributeSet? = null) : View(context, a
     var showHeading = true
     var showAverage = false
     var showDistance = false
+    var decimals = false
     var baseColor = Color.WHITE
     // HUD use: the phone lies flat under the windshield, which shows the screen reflected.
     var mirror = false
@@ -80,6 +81,13 @@ class SpeedView(context: Context, attrs: AttributeSet? = null) : View(context, a
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = Paint.Align.CENTER
         typeface = fillTypeface
+    }
+    // Widest digit advance per unit of text size. Decimal mode gives every digit this much, so
+    // a 1 turning into an 8 cannot shift the number sideways.
+    private val digitCell = Paint().let { p ->
+        p.typeface = fillTypeface
+        p.textSize = 1000f
+        (0..9).maxOf { p.measureText(it.toString()) } / 1000f
     }
     private val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = Paint.Align.CENTER
@@ -285,9 +293,15 @@ class SpeedView(context: Context, attrs: AttributeSet? = null) : View(context, a
         paint.textSize = bigSize
 
         val speed = speedKmh * unit.perKmh
-        val digits = if (!hasFix) "0" else speed.roundToInt().coerceAtLeast(0).toString()
+        val tenths = if (!hasFix) 0 else (speed * 10f).roundToInt().coerceAtLeast(0)
+        val digits = when {
+            decimals -> (tenths / 10).toString()
+            !hasFix -> "0"
+            else -> speed.roundToInt().coerceAtLeast(0).toString()
+        }
 
-        val digitsW = paint.measureText(digits)
+        val digitsW =
+            if (decimals) decimalWidth(digits.length, bigSize) else paint.measureText(digits)
         val gap = baseSize * 0.10f
         // Cap height, not the font's full line height: digits have no descenders, so using
         // the metrics directly would leave the block visibly high in the safe area.
@@ -356,7 +370,11 @@ class SpeedView(context: Context, attrs: AttributeSet? = null) : View(context, a
 
         paint.color = tint
         paint.alpha = alpha
-        canvas.drawText(digits, cx, top + digitsH, paint)
+        if (decimals) {
+            drawDecimal(canvas, digits, tenths % 10, cx, top + digitsH)
+        } else {
+            canvas.drawText(digits, cx, top + digitsH, paint)
+        }
 
         labelPaint.color = tint
 
@@ -421,6 +439,11 @@ class SpeedView(context: Context, attrs: AttributeSet? = null) : View(context, a
             x = margin
         } else if (freeRight >= groupW) {
             x = w - margin - groupW
+        } else if (decimals && freeLeft < 8 * d && freeRight < 0.2f * groupW) {
+            // A three-digit speed with its decimal spans a portrait screen. A thin bar in the
+            // edge margin stays visible, and the number goes above or below the speed.
+            x = 2 * d
+            barW = (blockLeft - 2 * x).coerceIn(4 * d, fullBarW)
         } else if (freeRight >= freeLeft) {
             textScale = (freeRight / groupW).coerceIn(0.05f, 1f)
             barW *= textScale
@@ -484,6 +507,45 @@ class SpeedView(context: Context, attrs: AttributeSet? = null) : View(context, a
         val below = blockBottom + clear + th / 2f
         if (c <= above || c >= below) return c
         return listOf(above, below).filter { it in lo..hi }.minByOrNull { abs(it - c) }
+    }
+
+    private fun decimalWidth(wholeDigits: Int, size: Float) =
+        ((wholeDigits + 1) * digitCell + DOT_ADVANCE) * size
+
+    // The digit fonts have no "." and a fallback font would not match, so the dot is drawn here,
+    // hollow with the outline face's line weight in outline mode.
+    private fun drawDecimal(
+        canvas: Canvas, whole: String, tenth: Int, cx: Float, baseline: Float
+    ) {
+        val size = paint.textSize
+        val cell = digitCell * size
+        var left = cx - decimalWidth(whole.length, size) / 2f
+        for (i in whole.indices) {
+            // Right-aligned so a leading 1 leaves no gap after it; spare room on the outside is unseen.
+            paint.textAlign = if (i == 0) Paint.Align.RIGHT else Paint.Align.CENTER
+            val x = if (i == 0) left + cell else left + cell / 2f
+            canvas.drawText(whole, i, i + 1, x, baseline, paint)
+            left += cell
+        }
+
+        val side = DOT_SIDE * size
+        val inset = if (outline) OUTLINE_WEIGHT * size / 2f else 0f
+        val dotLeft = left + (DOT_ADVANCE * size - side) / 2f
+        if (outline) {
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = OUTLINE_WEIGHT * size
+        }
+        canvas.drawRect(
+            dotLeft + inset, baseline - side + inset,
+            dotLeft + side - inset, baseline - inset, paint
+        )
+        paint.style = Paint.Style.FILL
+        left += DOT_ADVANCE * size
+
+        // Not centred in its cell: a narrow 1 would otherwise drift away from the dot.
+        paint.textAlign = Paint.Align.LEFT
+        canvas.drawText(tenth.toString(), left, baseline, paint)
+        paint.textAlign = Paint.Align.CENTER
     }
 
     private fun driftedColor(t: Double): Int {
@@ -559,7 +621,9 @@ class SpeedView(context: Context, attrs: AttributeSet? = null) : View(context, a
         val rows = tripRows()
         if (rows > 0) labelsH += gap + rows * smallSize * MAX_ADVANCE
         if (hintUnderLines) labelsH += gap + base * 0.11f * HINT_ADVANCE
-        val fitWidth = w * 0.94f / refWidth() * 100f
+        // Sized for three whole digits in decimal mode too, so passing 100 does not resize it.
+        val widest = if (decimals) decimalWidth(3, 100f) else refWidth()
+        val fitWidth = w * 0.94f / widest * 100f
         val fitHeight = ((h * 0.94f - labelsH) / 0.72f).coerceAtLeast(base * 0.3f)
         return min(base * speedScale, min(fitWidth, fitHeight))
     }
@@ -573,6 +637,10 @@ class SpeedView(context: Context, attrs: AttributeSet? = null) : View(context, a
         private const val HEADING_ADVANCE = 1.2f
         private const val MAX_ADVANCE = 1.3f
         private const val HINT_ADVANCE = 1.5f
+        // Fractions of the text size, matched to the digit faces.
+        private const val DOT_SIDE = 0.17f
+        private const val DOT_ADVANCE = 0.25f
+        private const val OUTLINE_WEIGHT = 0.028f
         private val COMPASS_8 = arrayOf(
             "N", "NE", "E", "SE", "S", "SW", "W", "NW"
         )

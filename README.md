@@ -16,7 +16,7 @@ Most people who want a speed readout in the car just open Google Maps and leave 
 
 ## The rest
 
-- Current speed in km/h, mph or knots, plus an optional compass heading
+- Current speed in km/h, mph or knots, with an optional decimal and compass heading
 - Optional trip readout: max speed, moving average and distance. The trip survives a restart and starts over after 4 hours away. Only what you ride with Roam on screen is counted.
 - Seven readout colours, and size sliders for the speed and for the small lines
 - HUD mirror mode: lay the phone flat under the windshield and read the speed in the reflection

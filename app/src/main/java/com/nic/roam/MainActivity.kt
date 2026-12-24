@@ -118,6 +118,7 @@ class MainActivity : Activity(), LocationListener {
         speed.showHeading = prefs.getBoolean("heading", false)
         speed.showAverage = prefs.getBoolean("showavg", false)
         speed.showDistance = prefs.getBoolean("showdist", false)
+        speed.decimals = prefs.getBoolean("decimals", false)
         trip.restore(
             prefs.getFloat("trip_max", 0f),
             prefs.getFloat("trip_distance", 0f).toDouble(),
@@ -143,6 +144,7 @@ class MainActivity : Activity(), LocationListener {
 
         bindSwitch(R.id.swColor, "color", speed.colorShift) { speed.colorShift = it }
         bindSwitch(R.id.swOutline, "outline", speed.outline) { speed.outline = it }
+        bindSwitch(R.id.swDecimals, "decimals", speed.decimals) { speed.decimals = it }
         bindSwitch(R.id.swMax, "showmax", speed.showMax) {
             speed.showMax = it
             updateDependentRows()
