@@ -47,6 +47,9 @@ class MainActivity : Activity(), LocationListener {
     private var lastFixAt = 0L
     private var smoothed = 0f
     private var listening = false
+    private val trip = TripMeter()
+    private var tripSavedAt = 0L
+    private var tripDirty = false
 
     private val hidePanel = Runnable { setPanelVisible(false) }
 
@@ -113,6 +116,15 @@ class MainActivity : Activity(), LocationListener {
         speed.outline = prefs.getBoolean("outline", true)
         speed.showMax = prefs.getBoolean("showmax", false)
         speed.showHeading = prefs.getBoolean("heading", false)
+        speed.showAverage = prefs.getBoolean("showavg", false)
+        speed.showDistance = prefs.getBoolean("showdist", false)
+        trip.restore(
+            prefs.getFloat("trip_max", 0f),
+            prefs.getFloat("trip_distance", 0f).toDouble(),
+            prefs.getFloat("trip_moving", 0f).toDouble(),
+            prefs.getLong("trip_updated", 0L)
+        )
+        showTrip()
 
         speed.setOnClickListener { setPanelVisible(panel.visibility != View.VISIBLE) }
         panel.setOnClickListener { setPanelVisible(false) }
@@ -133,6 +145,14 @@ class MainActivity : Activity(), LocationListener {
         bindSwitch(R.id.swOutline, "outline", speed.outline) { speed.outline = it }
         bindSwitch(R.id.swMax, "showmax", speed.showMax) {
             speed.showMax = it
+            updateDependentRows()
+        }
+        bindSwitch(R.id.swAverage, "showavg", speed.showAverage) {
+            speed.showAverage = it
+            updateDependentRows()
+        }
+        bindSwitch(R.id.swDistance, "showdist", speed.showDistance) {
+            speed.showDistance = it
             updateDependentRows()
         }
         bindSwitch(R.id.swHeading, "heading", speed.showHeading) {
@@ -187,8 +207,10 @@ class MainActivity : Activity(), LocationListener {
             prefs.edit().putInt("brightness", brightBar.progress).apply()
         }
 
-        findViewById<TextView>(R.id.resetMax).setOnClickListener {
-            speed.maxKmh = 0f
+        findViewById<TextView>(R.id.resetTrip).setOnClickListener {
+            trip.reset()
+            showTrip()
+            saveTrip()
             keepPanelAwake()
         }
         findViewById<TextView>(R.id.releaseNotes).setOnClickListener {
@@ -269,7 +291,12 @@ class MainActivity : Activity(), LocationListener {
     // Sliders that only matter while another setting is on are dimmed and locked otherwise.
     private fun updateDependentRows() {
         setRowEnabled(R.id.intervalRow, R.id.interval, speed.roam)
-        setRowEnabled(R.id.labelSizeRow, R.id.labelSize, speed.showMax || speed.showHeading)
+        val tripShown = speed.showMax || speed.showAverage || speed.showDistance
+        setRowEnabled(R.id.labelSizeRow, R.id.labelSize, tripShown || speed.showHeading)
+        findViewById<View>(R.id.resetTrip).apply {
+            alpha = if (tripShown) 1f else 0.35f
+            isEnabled = tripShown
+        }
     }
 
     private fun setRowEnabled(rowId: Int, barId: Int, enabled: Boolean) {
@@ -424,6 +451,9 @@ class MainActivity : Activity(), LocationListener {
 
     override fun onResume() {
         super.onResume()
+        trip.onScreen(SystemClock.elapsedRealtimeNanos(), System.currentTimeMillis())
+        showTrip()
+        saveTrip()
         applyImmersive()
         speed.setRunning(true)
         startLocation()
@@ -432,6 +462,7 @@ class MainActivity : Activity(), LocationListener {
 
     override fun onPause() {
         super.onPause()
+        saveTrip()
         speed.setRunning(false)
         stopLocation()
         handler.removeCallbacks(watchdog)
@@ -482,10 +513,31 @@ class MainActivity : Activity(), LocationListener {
         updateStatus()
     }
 
+    private fun showTrip() {
+        speed.maxKmh = trip.maxKmh
+        speed.averageKmh = trip.averageKmh
+        speed.distanceM = trip.distanceM
+    }
+
+    private fun saveTrip() {
+        prefs.edit()
+            .putFloat("trip_max", trip.maxKmh)
+            .putFloat("trip_distance", trip.distanceM.toFloat())
+            .putFloat("trip_moving", trip.movingSec.toFloat())
+            .putLong("trip_updated", trip.updatedAtMs)
+            .apply()
+        tripSavedAt = SystemClock.elapsedRealtime()
+        tripDirty = false
+    }
+
     override fun onLocationChanged(location: Location) {
-        var kmh = if (location.hasSpeed()) location.speed * 3.6f else 0f
-        // GPS reports a metre or two of drift as motion when parked.
-        if (kmh < 1.5f) kmh = 0f
+        val mps = if (location.hasSpeed() && TripMeter.isPlausible(location.speed)) {
+            location.speed
+        } else {
+            null
+        }
+        var kmh = (mps ?: 0f) * 3.6f
+        if (kmh < TripMeter.STANDSTILL_KMH) kmh = 0f
         smoothed += (kmh - smoothed) * 0.45f
         if (smoothed < 0.4f) smoothed = 0f
 
@@ -500,8 +552,17 @@ class MainActivity : Activity(), LocationListener {
         speed.hasFix = true
         speed.hadFix = true
         speed.stale = false
-        if (smoothed > speed.maxKmh) speed.maxKmh = smoothed
         lastFixAt = SystemClock.elapsedRealtime()
+
+        val updatedBefore = trip.updatedAtMs
+        trip.onFix(
+            location.elapsedRealtimeNanos, location.latitude, location.longitude,
+            mps, smoothed, System.currentTimeMillis()
+        )
+        if (trip.updatedAtMs != updatedBefore) tripDirty = true
+        showTrip()
+        // A killed process never gets to onPause, so write now and then on the way.
+        if (tripDirty && lastFixAt - tripSavedAt >= TRIP_SAVE_MS) saveTrip()
     }
 
     // Defaulted on modern SDKs, but abstract in the framework on older ones — leaving them
@@ -515,6 +576,7 @@ class MainActivity : Activity(), LocationListener {
         private const val BRIGHTNESS_DRAG_SPAN = 0.6f
         private const val PANEL_TIMEOUT_MS = 15_000L
         private const val HEADING_MIN_KMH = 5f
+        private const val TRIP_SAVE_MS = 10_000L
         private const val PANEL_MAX_WIDTH_DP = 440
         private val SWATCHES = listOf(
             "White" to Color.WHITE,

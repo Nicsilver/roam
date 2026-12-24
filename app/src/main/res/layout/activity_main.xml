@@ -211,6 +211,16 @@
                 android:text="Show max speed" />
 
             <Switch
+                android:id="@+id/swAverage"
+                style="@style/SettingRow"
+                android:text="Average speed" />
+
+            <Switch
+                android:id="@+id/swDistance"
+                style="@style/SettingRow"
+                android:text="Trip distance" />
+
+            <Switch
                 android:id="@+id/swHeading"
                 style="@style/SettingRow"
                 android:text="Show heading" />
@@ -262,7 +272,7 @@
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:text="Max / heading size"
+                    android:text="Label size"
                     android:textColor="#DEFFFFFF"
                     android:textSize="15sp" />
 
@@ -290,12 +300,12 @@
                 android:background="#14FFFFFF" />
 
             <TextView
-                android:id="@+id/resetMax"
+                android:id="@+id/resetTrip"
                 android:layout_width="match_parent"
                 android:layout_height="48dp"
                 android:gravity="center"
                 android:background="?android:attr/selectableItemBackground"
-                android:text="Reset max speed"
+                android:text="Reset trip"
                 android:textColor="#FF8A3D"
                 android:textSize="14sp"
                 android:fontFamily="sans-serif-medium" />

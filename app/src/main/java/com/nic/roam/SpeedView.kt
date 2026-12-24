@@ -21,10 +21,10 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
-enum class SpeedUnit(val pref: String, val perKmh: Float) {
-    KMH("kmh", 1f),
-    MPH("mph", 0.621371f),
-    KNOTS("kn", 0.539957f);
+enum class SpeedUnit(val pref: String, val perKmh: Float, val distance: String) {
+    KMH("kmh", 1f, "km"),
+    MPH("mph", 0.621371f, "mi"),
+    KNOTS("kn", 0.539957f, "nm");
 
     companion object {
         fun fromPref(value: String?) = entries.firstOrNull { it.pref == value } ?: KMH
@@ -48,6 +48,8 @@ class SpeedView(context: Context, attrs: AttributeSet? = null) : View(context, a
     var hadFix = false
     var stale = false
     var maxKmh = 0f
+    var averageKmh: Float? = null
+    var distanceM = 0.0
 
     var unit = SpeedUnit.KMH
     var roam = true
@@ -55,6 +57,8 @@ class SpeedView(context: Context, attrs: AttributeSet? = null) : View(context, a
     var outline = false
     var showMax = true
     var showHeading = true
+    var showAverage = false
+    var showDistance = false
     var baseColor = Color.WHITE
     // HUD use: the phone lies flat under the windshield, which shows the screen reflected.
     var mirror = false
@@ -264,9 +268,13 @@ class SpeedView(context: Context, attrs: AttributeSet? = null) : View(context, a
         // Labels hang off the unscaled size so the speed slider and the label slider stay
         // independent of each other.
         val baseSize = baseTextSize(w, h)
-        val headingSize = baseSize * 0.13f * labelScale
-        val maxSize = baseSize * 0.11f * labelScale
-        val bigSize = digitTextSize(w, h, baseSize, headingSize, maxSize)
+        val fit = labelFit(w, baseSize * 0.13f * labelScale, baseSize * 0.11f * labelScale)
+        val headingSize = baseSize * 0.13f * labelScale * fit
+        val smallSize = baseSize * 0.11f * labelScale * fit
+        // Not label-scaled: at large label sizes this line would outgrow the screen width.
+        val hintSize = baseSize * 0.11f
+        val hintLine = if (!hasFix && !hadFix) "searching for GPS" else null
+        val bigSize = digitTextSize(w, h, baseSize, headingSize, smallSize, hintLine != null)
         paint.textSize = bigSize
 
         val speed = speedKmh * unit.perKmh
@@ -279,30 +287,41 @@ class SpeedView(context: Context, attrs: AttributeSet? = null) : View(context, a
         val digitsH = bigSize * 0.72f
         val headingLine =
             if (showHeading && hasFix && headingDeg >= 0f) headingLabel(headingDeg) else null
-        val maxLine = if (showMax && maxKmh > 0f) {
-            val m = maxKmh * unit.perKmh
-            "max ${m.roundToInt()}"
-        } else null
+        val statsLine = statsLine(
+            if (showMax && maxKmh > 0f) (maxKmh * unit.perKmh).roundToInt() else null,
+            if (showAverage) averageKmh?.let { (it * unit.perKmh).roundToInt() } else null
+        )
+        val distanceLine = if (showDistance) distanceLabel(distanceM, unit) else null
 
         // Each label line is a fixed gap plus its own size, so large labels do not open up a
         // wide hole under the digits. At 100% this matches the original spacing.
         var blockH = digitsH
         if (headingLine != null) blockH += gap + headingSize * HEADING_ADVANCE
-        if (maxLine != null) blockH += gap + maxSize * MAX_ADVANCE
+        // The trip lines sit together, set off from what is above by a single gap.
+        val tripLines = listOfNotNull(statsLine, distanceLine)
+        if (tripLines.isNotEmpty()) blockH += gap + tripLines.size * smallSize * MAX_ADVANCE
+        // The hint goes under whatever lines are showing. Alone it stays outside the block, so
+        // the 0 above it sits in the same place as once a fix arrives.
+        if (hintLine != null && blockH > digitsH) blockH += gap + hintSize * HINT_ADVANCE
         // Big labels can be wider than a one-digit speed; the roam range must keep them on screen.
         var blockW = digitsW
         if (headingLine != null) {
             labelPaint.textSize = headingSize
             blockW = max(blockW, labelPaint.measureText(headingLine))
         }
-        if (maxLine != null) {
-            labelPaint.textSize = maxSize
-            blockW = max(blockW, labelPaint.measureText(maxLine))
+        labelPaint.textSize = smallSize
+        if (statsLine != null) blockW = max(blockW, labelPaint.measureText(statsLine))
+        if (distanceLine != null) blockW = max(blockW, labelPaint.measureText(distanceLine))
+        if (hintLine != null) {
+            labelPaint.textSize = hintSize
+            blockW = max(blockW, labelPaint.measureText(hintLine))
         }
 
         val margin = min(w, h) * 0.03f
         val ax = ((w - blockW) / 2f - margin).coerceAtLeast(0f)
-        val ay = ((h - blockH) / 2f - margin).coerceAtLeast(0f)
+        // "avg" hangs below its baseline, which can be the bottom edge of the block.
+        val below = if (statsLine != null) max(margin, smallSize * 0.3f) else margin
+        val ay = ((h - blockH) / 2f - below).coerceAtLeast(0f)
 
         var dx = 0f
         var dy = 0f
@@ -335,24 +354,26 @@ class SpeedView(context: Context, attrs: AttributeSet? = null) : View(context, a
 
         labelPaint.color = tint
 
+        var baseline = top + digitsH
         if (headingLine != null) {
+            baseline += gap + headingSize * HEADING_ADVANCE
             labelPaint.textSize = headingSize
             labelPaint.alpha = (alpha * 0.62f).toInt()
-            canvas.drawText(headingLine, cx, top + digitsH + gap + headingSize * HEADING_ADVANCE, labelPaint)
+            canvas.drawText(headingLine, cx, baseline, labelPaint)
         }
 
-        if (maxLine != null) {
-            labelPaint.textSize = maxSize
-            labelPaint.alpha = (alpha * 0.5f).toInt()
-            canvas.drawText(maxLine, cx, top + blockH, labelPaint)
+        labelPaint.textSize = smallSize
+        labelPaint.alpha = (alpha * 0.5f).toInt()
+        if (tripLines.isNotEmpty()) baseline += gap
+        for (line in tripLines) {
+            baseline += smallSize * MAX_ADVANCE
+            canvas.drawText(line, cx, baseline, labelPaint)
         }
 
-        if (!hasFix && !hadFix) {
-            // Not label-scaled: at large label sizes this line would outgrow the screen width.
-            val hintSize = baseSize * 0.11f
+        if (hintLine != null) {
             labelPaint.textSize = hintSize
             labelPaint.alpha = 110
-            canvas.drawText("searching for GPS", cx, top + digitsH + gap + hintSize * 1.5f, labelPaint)
+            canvas.drawText(hintLine, cx, baseline + gap + hintSize * HINT_ADVANCE, labelPaint)
         }
 
         canvas.restore()
@@ -495,13 +516,40 @@ class SpeedView(context: Context, attrs: AttributeSet? = null) : View(context, a
 
     private fun baseTextSize(w: Float, h: Float) = min(w * 0.62f / refWidth() * 100f, h * 0.40f)
 
+    private fun statsLine(max: Int?, average: Int?) =
+        listOfNotNull(max?.let { "max $it" }, average?.let { "avg $it" })
+            .joinToString("   ")
+            .ifEmpty { null }
+
+    // How much to shrink the labels so the widest enabled line fits across the screen. Measured
+    // on the widest values each line can hold, so the size does not change as the numbers do.
+    private fun labelFit(w: Float, headingSize: Float, smallSize: Float): Float {
+        var widest = 0f
+        if (showHeading) {
+            labelPaint.textSize = headingSize
+            widest = labelPaint.measureText("NW 888°")
+        }
+        labelPaint.textSize = smallSize
+        statsLine(if (showMax) 888 else null, if (showAverage) 888 else null)?.let {
+            widest = max(widest, labelPaint.measureText(it))
+        }
+        if (showDistance) widest = max(widest, labelPaint.measureText("8888 ${unit.distance}"))
+        return if (widest > 0f) min(1f, w * 0.94f / widest) else 1f
+    }
+
     // Reserves room for the enabled label lines whether or not they are showing yet, so the
-    // digits do not shrink the moment the heading or max line first appears.
-    private fun digitTextSize(w: Float, h: Float, base: Float, headingSize: Float, maxSize: Float): Float {
+    // digits do not shrink the moment one of them first appears.
+    private fun digitTextSize(
+        w: Float, h: Float, base: Float, headingSize: Float, smallSize: Float, searching: Boolean
+    ): Float {
         val gap = base * 0.10f
         var labelsH = 0f
         if (showHeading) labelsH += gap + headingSize * HEADING_ADVANCE
-        if (showMax) labelsH += gap + maxSize * MAX_ADVANCE
+        var tripRows = 0
+        if (showMax || showAverage) tripRows++
+        if (showDistance) tripRows++
+        if (tripRows > 0) labelsH += gap + tripRows * smallSize * MAX_ADVANCE
+        if (searching && labelsH > 0f) labelsH += gap + base * 0.11f * HINT_ADVANCE
         val fitWidth = w * 0.94f / refWidth() * 100f
         val fitHeight = ((h * 0.94f - labelsH) / 0.72f).coerceAtLeast(base * 0.3f)
         return min(base * speedScale, min(fitWidth, fitHeight))
@@ -515,6 +563,7 @@ class SpeedView(context: Context, attrs: AttributeSet? = null) : View(context, a
         private const val INDICATOR_FADE_MS = 400L
         private const val HEADING_ADVANCE = 1.2f
         private const val MAX_ADVANCE = 1.3f
+        private const val HINT_ADVANCE = 1.5f
         private val COMPASS_8 = arrayOf(
             "N", "NE", "E", "SE", "S", "SW", "W", "NW"
         )
