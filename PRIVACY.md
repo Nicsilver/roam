@@ -8,6 +8,7 @@ has no network access, no analytics, no advertising and no third party services 
 kind.
 
 Settings (units, brightness, display options) are stored locally on your device and
-nowhere else.
+nowhere else. The same goes for the current trip: max speed, distance, moving time (used for the
+average) and when it was last updated. These are totals only; no route or location is saved.
 
 Contact: nic.silver@hotmail.dk

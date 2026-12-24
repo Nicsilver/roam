@@ -12,7 +12,8 @@ How it protects your screen:
 
 The rest:
 
-* Current speed in km/h or mph, plus a session max.
+* Current speed in km/h, mph or knots.
+* Optional max speed, average speed and trip distance. The average leaves out the time you stand still.
 * The screen stays awake while the app is open.
 * No ads, no tracking, no network access at all. The only permission is location, used for GPS speed.
 * Tiny: the app is well under 100 KB.

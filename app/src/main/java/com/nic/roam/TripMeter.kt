@@ -19,10 +19,18 @@ class TripMeter {
     var updatedAtMs = 0L
         private set
 
+    // Max comes from the smoothed readout, which lags the raw speed, so on a short or hard
+    // accelerating trip the raw average can end up above it.
     val averageKmh: Float?
-        get() = if (movingSec > 0.0) (distanceM / movingSec * 3.6).toFloat() else null
+        get() = if (movingSec > 0.0) {
+            (distanceM / movingSec * 3.6).toFloat().coerceAtMost(maxKmh)
+        } else {
+            null
+        }
 
-    private class Fix(val nanos: Long, val lat: Double, val lon: Double, val moving: Boolean)
+    private class Fix(val nanos: Long, val lat: Double, val lon: Double, val speedMps: Float) {
+        val moving get() = speedMps * 3.6f >= STANDSTILL_KMH
+    }
 
     private var last: Fix? = null
     private var oldestUsableNanos = 0L
@@ -34,7 +42,11 @@ class TripMeter {
         this.updatedAtMs = updatedAtMs
     }
 
-    fun reset() = restore(0f, 0.0, 0.0, 0L)
+    fun reset() {
+        restore(0f, 0.0, 0.0, 0L)
+        // Otherwise a reset during a signal gap still gets the whole gap added afterwards.
+        last = null
+    }
 
     fun onScreen(nowNanos: Long, nowMs: Long) {
         last = null
@@ -58,8 +70,8 @@ class TripMeter {
         if (speedMps == null || !isPlausible(speedMps) || nanos < oldestUsableNanos) return
         val previous = last
         if (previous != null && nanos <= previous.nanos) return
-        val moving = speedMps * 3.6f >= STANDSTILL_KMH
-        last = Fix(nanos, lat, lon, moving)
+        val fix = Fix(nanos, lat, lon, speedMps)
+        last = fix
 
         if (shownKmh > maxKmh) {
             maxKmh = shownKmh
@@ -69,13 +81,18 @@ class TripMeter {
 
         val seconds = (nanos - previous.nanos) / 1e9
         if (seconds <= GAP_SEC) {
-            if (moving) add(speedMps * seconds, seconds, nowMs)
-        } else if (moving || previous.moving) {
+            if (fix.moving) add(speedMps * seconds, seconds, nowMs)
+        } else if (fix.moving || previous.moving) {
             // Signal lost on the way, as in a tunnel. With both ends at a standstill it is a
             // parked phone with a poor signal, where the positions only differ by GPS error.
             val metres = straightLineM(previous.lat, previous.lon, lat, lon)
             val kmh = metres / seconds * 3.6
-            if (kmh >= STANDSTILL_KMH && kmh <= MAX_GAP_KMH) add(metres, seconds, nowMs)
+            if (kmh >= STANDSTILL_KMH && kmh <= MAX_GAP_KMH) {
+                // The gap can hide a long stop, so it never counts as more moving time than
+                // the distance takes at the speed seen around it.
+                val pace = (previous.speedMps + speedMps) / 2.0
+                add(metres, minOf(seconds, metres / pace), nowMs)
+            }
         }
     }
 

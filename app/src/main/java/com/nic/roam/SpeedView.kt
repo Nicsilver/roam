@@ -274,7 +274,14 @@ class SpeedView(context: Context, attrs: AttributeSet? = null) : View(context, a
         // Not label-scaled: at large label sizes this line would outgrow the screen width.
         val hintSize = baseSize * 0.11f
         val hintLine = if (!hasFix && !hadFix) "searching for GPS" else null
-        val bigSize = digitTextSize(w, h, baseSize, headingSize, smallSize, hintLine != null)
+        val statsLine = statsLine(
+            if (showMax && maxKmh > 0f) (maxKmh * unit.perKmh).roundToInt() else null,
+            if (showAverage) averageKmh?.let { (it * unit.perKmh).roundToInt() } else null
+        )
+        val distanceLine = if (showDistance) distanceLabel(distanceM, unit) else null
+        val tripLines = listOfNotNull(statsLine, distanceLine)
+        val hintUnderLines = hintLine != null && tripLines.isNotEmpty()
+        val bigSize = digitTextSize(w, h, baseSize, headingSize, smallSize, hintUnderLines)
         paint.textSize = bigSize
 
         val speed = speedKmh * unit.perKmh
@@ -287,28 +294,27 @@ class SpeedView(context: Context, attrs: AttributeSet? = null) : View(context, a
         val digitsH = bigSize * 0.72f
         val headingLine =
             if (showHeading && hasFix && headingDeg >= 0f) headingLabel(headingDeg) else null
-        val statsLine = statsLine(
-            if (showMax && maxKmh > 0f) (maxKmh * unit.perKmh).roundToInt() else null,
-            if (showAverage) averageKmh?.let { (it * unit.perKmh).roundToInt() } else null
-        )
-        val distanceLine = if (showDistance) distanceLabel(distanceM, unit) else null
+        // Average and distance keep changing on the way, and the block's size decides where it
+        // sits, so it is sized for their widest values or the readout would creep between moves.
+        val steadyBlock = showAverage || showDistance
 
         // Each label line is a fixed gap plus its own size, so large labels do not open up a
         // wide hole under the digits. At 100% this matches the original spacing.
         var blockH = digitsH
         if (headingLine != null) blockH += gap + headingSize * HEADING_ADVANCE
         // The trip lines sit together, set off from what is above by a single gap.
-        val tripLines = listOfNotNull(statsLine, distanceLine)
-        if (tripLines.isNotEmpty()) blockH += gap + tripLines.size * smallSize * MAX_ADVANCE
+        val blockRows = if (steadyBlock) tripRows() else tripLines.size
+        if (blockRows > 0) blockH += gap + blockRows * smallSize * MAX_ADVANCE
         // The hint goes under whatever lines are showing. Alone it stays outside the block, so
         // the 0 above it sits in the same place as once a fix arrives.
-        if (hintLine != null && blockH > digitsH) blockH += gap + hintSize * HINT_ADVANCE
+        if (hintUnderLines) blockH += gap + hintSize * HINT_ADVANCE
         // Big labels can be wider than a one-digit speed; the roam range must keep them on screen.
         var blockW = digitsW
         if (headingLine != null) {
             labelPaint.textSize = headingSize
             blockW = max(blockW, labelPaint.measureText(headingLine))
         }
+        if (steadyBlock) blockW = max(blockW, tripWidth(smallSize))
         labelPaint.textSize = smallSize
         if (statsLine != null) blockW = max(blockW, labelPaint.measureText(statsLine))
         if (distanceLine != null) blockW = max(blockW, labelPaint.measureText(distanceLine))
@@ -320,7 +326,7 @@ class SpeedView(context: Context, attrs: AttributeSet? = null) : View(context, a
         val margin = min(w, h) * 0.03f
         val ax = ((w - blockW) / 2f - margin).coerceAtLeast(0f)
         // "avg" hangs below its baseline, which can be the bottom edge of the block.
-        val below = if (statsLine != null) max(margin, smallSize * 0.3f) else margin
+        val below = if (showAverage && !showDistance) max(margin, smallSize * 0.3f) else margin
         val ay = ((h - blockH) / 2f - below).coerceAtLeast(0f)
 
         var dx = 0f
@@ -529,27 +535,30 @@ class SpeedView(context: Context, attrs: AttributeSet? = null) : View(context, a
             labelPaint.textSize = headingSize
             widest = labelPaint.measureText("NW 888°")
         }
-        labelPaint.textSize = smallSize
-        statsLine(if (showMax) 888 else null, if (showAverage) 888 else null)?.let {
-            widest = max(widest, labelPaint.measureText(it))
-        }
-        if (showDistance) widest = max(widest, labelPaint.measureText("8888 ${unit.distance}"))
+        widest = max(widest, tripWidth(smallSize))
         return if (widest > 0f) min(1f, w * 0.94f / widest) else 1f
     }
+
+    private fun tripWidth(smallSize: Float): Float {
+        labelPaint.textSize = smallSize
+        val stats = statsLine(if (showMax) 888 else null, if (showAverage) 888 else null)
+        val distance = if (showDistance) "8888 ${unit.distance}" else null
+        return listOfNotNull(stats, distance).maxOfOrNull { labelPaint.measureText(it) } ?: 0f
+    }
+
+    private fun tripRows() = (if (showMax || showAverage) 1 else 0) + (if (showDistance) 1 else 0)
 
     // Reserves room for the enabled label lines whether or not they are showing yet, so the
     // digits do not shrink the moment one of them first appears.
     private fun digitTextSize(
-        w: Float, h: Float, base: Float, headingSize: Float, smallSize: Float, searching: Boolean
+        w: Float, h: Float, base: Float, headingSize: Float, smallSize: Float, hintUnderLines: Boolean
     ): Float {
         val gap = base * 0.10f
         var labelsH = 0f
         if (showHeading) labelsH += gap + headingSize * HEADING_ADVANCE
-        var tripRows = 0
-        if (showMax || showAverage) tripRows++
-        if (showDistance) tripRows++
-        if (tripRows > 0) labelsH += gap + tripRows * smallSize * MAX_ADVANCE
-        if (searching && labelsH > 0f) labelsH += gap + base * 0.11f * HINT_ADVANCE
+        val rows = tripRows()
+        if (rows > 0) labelsH += gap + rows * smallSize * MAX_ADVANCE
+        if (hintUnderLines) labelsH += gap + base * 0.11f * HINT_ADVANCE
         val fitWidth = w * 0.94f / refWidth() * 100f
         val fitHeight = ((h * 0.94f - labelsH) / 0.72f).coerceAtLeast(base * 0.3f)
         return min(base * speedScale, min(fitWidth, fitHeight))

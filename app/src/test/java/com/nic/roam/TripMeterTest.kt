@@ -52,7 +52,40 @@ class TripMeterTest {
         fix(20f)
         fix(20f, after = 60.0, lat = 55.01)
         assertEquals(1112.0, trip.distanceM, 1.0)
+        assertEquals(55.6, trip.movingSec, 0.1)
+    }
+
+    @Test
+    fun gapSlowerThanItsEndsCountsAllItsTime() {
+        fix(20f)
+        fix(1f, after = 60.0, lat = 55.01)
         assertEquals(60.0, trip.movingSec, 0.001)
+    }
+
+    @Test
+    fun longStopInsideAGapIsNotMovingTime() {
+        fix(20f)
+        fix(10f, after = 1800.0, lat = 55.01)
+        assertEquals(1112.0, trip.distanceM, 1.0)
+        assertEquals(74.1, trip.movingSec, 0.1)
+    }
+
+    @Test
+    fun resetDuringAGapDropsTheGap() {
+        drive(20f, 10)
+        trip.reset()
+        fix(20f, after = 60.0, lat = 55.01)
+        assertEquals(0.0, trip.distanceM, 0.0)
+        fix(20f, lat = 55.01)
+        assertEquals(20.0, trip.distanceM, 0.001)
+    }
+
+    @Test
+    fun averageNeverExceedsMax() {
+        trip.onFix(nanos(1.0), 55.0, 12.0, 20f, 32f, wall)
+        trip.onFix(nanos(2.0), 55.0, 12.0, 20f, 50f, wall)
+        assertEquals(50f, trip.maxKmh, 0f)
+        assertEquals(50f, trip.averageKmh!!, 0f)
     }
 
     @Test

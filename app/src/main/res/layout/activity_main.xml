@@ -213,12 +213,12 @@
             <Switch
                 android:id="@+id/swAverage"
                 style="@style/SettingRow"
-                android:text="Average speed" />
+                android:text="Show average speed" />
 
             <Switch
                 android:id="@+id/swDistance"
                 style="@style/SettingRow"
-                android:text="Trip distance" />
+                android:text="Show trip distance" />
 
             <Switch
                 android:id="@+id/swHeading"
