@@ -11,6 +11,9 @@ object ReleaseNotes {
     fun since(lastSeenCode: Int) = all.filter { it.code > lastSeenCode }
 
     val all = listOf(
+        Release(9, "1.4.0", "2026-12-24", listOf(
+            "Show decimals: one decimal on the speed, off by default",
+        )),
         Release(8, "1.3.0", "2026-12-24", listOf(
             "Average speed under the readout, off by default; stops don't count",
             "Trip distance in km, mi or nm, off by default",
