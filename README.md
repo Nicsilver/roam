@@ -26,7 +26,8 @@ Most people who want a speed readout in the car just open Google Maps and leave 
 
 | | | |
 |---|---|---|
-| ![Outline digits](store/screenshot-1.png) | ![Solid digits](store/screenshot-2.png) | ![Settings](store/screenshot-4.png) |
+| ![Outline digits](store/screenshot-1.png) | ![Solid digits with trip lines](store/screenshot-2.png) | ![Cyan digits](store/screenshot-3.png) |
+| ![Settings](store/screenshot-4.png) | ![App colour](store/screenshot-5.png) | ![Digit settings](store/screenshot-6.png) |
 
 ## Install
 
