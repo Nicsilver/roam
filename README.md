@@ -26,7 +26,7 @@ Most people who want a speed readout in the car just open Google Maps and leave 
 
 | | | |
 |---|---|---|
-| ![Speed](store/screenshot-1.png) | ![Settings](store/screenshot-2.png) | ![Outline mode](store/screenshot-3.png) |
+| ![Outline digits](store/screenshot-1.png) | ![Solid digits](store/screenshot-2.png) | ![Settings](store/screenshot-4.png) |
 
 ## Install
 

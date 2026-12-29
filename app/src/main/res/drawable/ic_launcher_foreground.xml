@@ -5,31 +5,18 @@
     android:viewportWidth="108"
     android:viewportHeight="108">
 
-    <!-- 270° gauge track, open at the bottom -->
+    <!-- band past the needle -->
     <path
-        android:pathData="M35.6,72.4 A26,26 0 1 1 72.4,72.4"
-        android:strokeColor="#4A4A4E"
-        android:strokeWidth="5"
-        android:strokeLineCap="round" />
+        android:pathData="M77.75 38.67A30 30 0 0 1 75.21 78.21L68.85 71.85A21 21 0 0 0 72.47 47Z"
+        android:fillColor="#6E6E6E" />
 
-    <!-- swept portion up to the needle -->
+    <!-- band up to the needle -->
     <path
-        android:pathData="M35.6,72.4 A26,26 0 0 1 41,31.5"
-        android:strokeColor="#FF8A3D"
-        android:strokeWidth="5"
-        android:strokeLineCap="round" />
+        android:pathData="M32.79 78.21A30 30 0 0 1 72.33 33.25L64 38.53A21 21 0 0 0 39.15 71.85Z"
+        android:fillColor="#FFFFFF" />
 
+    <!-- needle and hub -->
     <path
-        android:pathData="M54,54 L44,36.7"
-        android:strokeColor="#FF8A3D"
-        android:strokeWidth="5"
-        android:strokeLineCap="round" />
-
-    <path
-        android:pathData="M54,54 m-5,0 a5,5 0 1,0 10,0 a5,5 0 1,0 -10,0"
-        android:fillColor="#FF8A3D" />
-
-    <path
-        android:pathData="M54,54 m-2,0 a2,2 0 1,0 4,0 a2,2 0 1,0 -4,0"
-        android:fillColor="#141414" />
+        android:pathData="M60.36 60.98A7.5 7.5 0 1 1 50.02 50.64L73.98 35.65A1 1 0 0 1 75.35 37.02Z"
+        android:fillColor="#FFFFFF" />
 </vector>
