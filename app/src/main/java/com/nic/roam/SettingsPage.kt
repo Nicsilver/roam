@@ -100,7 +100,6 @@ class SettingsPage(context: Context, attrs: AttributeSet? = null) : FrameLayout(
 
     // The right half side by side, which is all a change of level rebuilds there.
     private var pane: LinearLayout? = null
-    private var paneW = 0
     private var paneH = 0
     // How many of the binders belong to the list beside it.
     private var listBinders = 0
@@ -226,13 +225,17 @@ class SettingsPage(context: Context, attrs: AttributeSet? = null) : FrameLayout(
             render()
         }
         keepAwake()
-        val moving = half ?: getChildAt(0) ?: return
+        // Side by side the readout box comes first and stays put, or a GPS warning in it would blink.
+        val moving = if (half != null) (1 until half.childCount).map(half::getChildAt) else listOfNotNull(getChildAt(0))
+        if (moving.isEmpty()) return
         val target = if (deeper) levelTitle else listScroll?.findViewWithTag<View>(previous)
-        moving.alpha = 0f
-        moving.translationX = (if (deeper) dp(24) else -dp(24)).toFloat()
+        for (view in moving) {
+            view.alpha = 0f
+            view.translationX = (if (deeper) dp(24) else -dp(24)).toFloat()
+            view.animate().alpha(1f).translationX(0f).setDuration(TRANSITION_MS).start()
+        }
         // Focus waits for the slide: a screen reader skips what is still transparent.
-        moving.animate().alpha(1f).translationX(0f).setDuration(TRANSITION_MS)
-            .withEndAction { target?.let { focus(it) } }.start()
+        moving.last().animate().withEndAction { target?.let { focus(it) } }
     }
 
     // Keyboard focus only takes outside touch mode, accessibility focus only with a screen reader.
@@ -409,7 +412,7 @@ class SettingsPage(context: Context, attrs: AttributeSet? = null) : FrameLayout(
         val rightW = min(w - leftW - dp(48), dp(MAX_COLUMN_DP))
         // Wider than its cards, so the scroll thumb has room beside them.
         val side = dp(PANE_SIDE_DP)
-        paneW = rightW + 2 * side
+        val paneW = rightW + 2 * side
         paneH = h
         val right = vertical()
         pane = right
@@ -431,17 +434,13 @@ class SettingsPage(context: Context, attrs: AttributeSet? = null) : FrameLayout(
         val side = dp(PANE_SIDE_DP)
         val content = subPage(shown, gap = 12)
         content.setPadding(side, 0, side, bottomSpace(20))
-        refresh()
-        val contentH = heightAt(content, paneW)
         val title = text(shown.title, 17f, palette.ink, medium, lineSp = 22f)
         heading(title)
         title.isFocusable = true
         levelTitle = title
-        val titleH = sp(22f).roundToInt() + dp(10)
-        val top = dp(12)
-        val box = max(paneH - top - titleH - contentH, (paneH * 0.4f).toInt())
-        right.addView(readoutBox(0.8f), LinearLayout.LayoutParams(MATCH, box).apply {
-            topMargin = top
+        // The same height for every subpage, so the readout does not jump between them.
+        right.addView(readoutBox(0.8f), LinearLayout.LayoutParams(MATCH, (paneH * 0.4f).toInt()).apply {
+            topMargin = dp(12)
             marginStart = side
             marginEnd = side
         })
