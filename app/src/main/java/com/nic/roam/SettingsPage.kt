@@ -220,6 +220,7 @@ class SettingsPage(context: Context, attrs: AttributeSet? = null) : FrameLayout(
         val half = pane
         if (half != null) {
             fillPane(half)
+            refresh()
         } else {
             subScroll = null
             render()
