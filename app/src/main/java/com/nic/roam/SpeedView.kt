@@ -5,6 +5,7 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.RectF
 import android.graphics.Typeface
 import android.os.Build
 import android.os.SystemClock
@@ -94,6 +95,20 @@ class SpeedView(context: Context, attrs: AttributeSet? = null) : View(context, a
         typeface = Typeface.createFromAsset(context.assets, "fonts/Teko-text.ttf")
     }
 
+    private var previewBox: RectF? = null
+    private var previewScale = 1f
+
+    /**
+     * While the settings page is open the block sits still in [box] instead of roaming, drawn at
+     * [scale] of its real size or smaller if it would not fit. Null puts it back in its slot.
+     */
+    fun showPreview(box: RectF?, scale: Float = 1f) {
+        previewBox = box
+        previewScale = scale
+        if (box != null) indicatorHideAt = 0L
+        invalidate()
+    }
+
     var swipeEnabled = true
     // The drag fraction is in screen heights since the drag began, positive upwards.
     var onBrightnessDragStart: (() -> Unit)? = null
@@ -112,7 +127,7 @@ class SpeedView(context: Context, attrs: AttributeSet? = null) : View(context, a
     private var carried = 0f
 
     // A plain View clicks on any down/up pair inside it, so an edge swipe for back or the
-    // system bars would also toggle the settings panel. Only a real tap counts.
+    // system bars would also open the settings. Only a real tap counts.
     private val tapDetector = GestureDetector(context, object : GestureDetector.SimpleOnGestureListener() {
         override fun onDown(e: MotionEvent) = true
         override fun onSingleTapUp(e: MotionEvent): Boolean {
@@ -268,10 +283,6 @@ class SpeedView(context: Context, attrs: AttributeSet? = null) : View(context, a
 
         val t = (SystemClock.elapsedRealtime() - startedAt) / 1000.0
 
-        canvas.save()
-        canvas.translate(paddingLeft.toFloat(), paddingTop.toFloat())
-        if (mirror) canvas.scale(-1f, 1f, w / 2f, h / 2f)
-
         paint.typeface = if (outline) outlineTypeface else fillTypeface
         // Labels hang off the unscaled size so the speed slider and the label slider stay
         // independent of each other.
@@ -348,7 +359,8 @@ class SpeedView(context: Context, attrs: AttributeSet? = null) : View(context, a
         var dx = 0f
         var dy = 0f
         sliding = false
-        if (roam) {
+        val box = previewBox
+        if (roam && box == null) {
             val step = (t / moveIntervalSec).toInt()
             val into = (t - step * moveIntervalSec).toFloat()
             var k = if (step == 0) 1f else (into / SLIDE_SECONDS).coerceIn(0f, 1f)
@@ -364,6 +376,21 @@ class SpeedView(context: Context, attrs: AttributeSet? = null) : View(context, a
         blockRight = cx + blockW / 2f
         blockTop = top
         blockBottom = top + blockH
+
+        canvas.save()
+        if (box == null) {
+            canvas.translate(paddingLeft.toFloat(), paddingTop.toFloat())
+            if (mirror) canvas.scale(-1f, 1f, w / 2f, h / 2f)
+        } else {
+            // Everything that gets drawn: a hint outside the block and the tail of "avg" too.
+            var drawnH = blockH
+            if (hintLine != null && !hintUnderLines) drawnH += gap + hintSize * HINT_ADVANCE
+            if (showAverage && !showDistance) drawnH += smallSize * 0.3f
+            val k = minOf(previewScale, box.width() * 0.94f / blockW, box.height() / drawnH)
+            canvas.translate(box.centerX(), box.centerY())
+            canvas.scale(if (mirror) -k else k, k)
+            canvas.translate(-w / 2f, -(top + drawnH / 2f))
+        }
 
         val tint = if (colorShift) driftedColor(t) else baseColor
         // Dimming flags a speed that has gone stale while moving. Without a fix the readout is
@@ -569,7 +596,7 @@ class SpeedView(context: Context, attrs: AttributeSet? = null) : View(context, a
 
     private fun slotY(step: Int) = frac(0.5f + 0.5698403f * step) * 2f - 1f
 
-    private fun headingLabel(deg: Float): String {
+    internal fun headingLabel(deg: Float): String {
         val d = ((deg % 360f) + 360f) % 360f
         val point = COMPASS_8[(d / 45f).roundToInt() % 8]
         return "%s %03d°".format(point, d.roundToInt() % 360)

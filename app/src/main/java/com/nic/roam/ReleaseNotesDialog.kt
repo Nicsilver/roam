@@ -2,7 +2,6 @@ package com.nic.roam
 
 import android.app.Activity
 import android.app.Dialog
-import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
@@ -22,6 +21,7 @@ fun Activity.showReleaseNotesDialog(
     title: String,
     releases: List<ReleaseNotes.Release>,
     buttonLabel: String,
+    palette: Palette,
     markLatest: Boolean = false,
     onDismiss: (() -> Unit)? = null
 ) {
@@ -32,13 +32,19 @@ fun Activity.showReleaseNotesDialog(
     val wrap = LinearLayout.LayoutParams.WRAP_CONTENT
     val dateFormat = DateTimeFormatter.ofPattern("d MMM yyyy")
     val teko = Typeface.createFromAsset(assets, "fonts/Teko-text.ttf")
-    val accent = Color.rgb(255, 138, 61)
-    val primary = Color.argb(222, 255, 255, 255)
-    val secondary = Color.argb(115, 255, 255, 255)
+    val accent = palette.accent
+    fun filled(radius: Float) = GradientDrawable().apply {
+        setColor(accent)
+        cornerRadius = radius
+    }
 
     val root = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
-        setBackgroundResource(R.drawable.panel_bg)
+        background = GradientDrawable().apply {
+            setColor(palette.panel and 0x00FFFFFF or (0xF7 shl 24))
+            setStroke(dp(1), palette.line)
+            cornerRadius = 24 * d
+        }
         setPadding(dp(24), dp(22), dp(24), dp(16))
     }
 
@@ -47,7 +53,7 @@ fun Activity.showReleaseNotesDialog(
         textSize = 22f
         typeface = teko
         gravity = Gravity.CENTER
-        setTextColor(Color.argb(242, 255, 255, 255))
+        setTextColor(palette.ink)
     })
     root.addView(View(this).apply {
         setBackgroundColor(accent)
@@ -71,7 +77,7 @@ fun Activity.showReleaseNotesDialog(
             text = release.name
             textSize = 20f
             typeface = teko
-            setTextColor(primary)
+            setTextColor(palette.ink)
         })
         if (markLatest && i == 0) header.addView(TextView(this).apply {
             text = "LATEST"
@@ -79,11 +85,8 @@ fun Activity.showReleaseNotesDialog(
             letterSpacing = 0.14f
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
             includeFontPadding = false
-            setTextColor(Color.rgb(17, 17, 17))
-            background = GradientDrawable().apply {
-                setColor(accent)
-                cornerRadius = 999 * d
-            }
+            setTextColor(palette.accentInk)
+            background = filled(999 * d)
             setPadding(dp(8), dp(3), dp(8), dp(3))
             layoutParams = LinearLayout.LayoutParams(wrap, wrap).also { it.marginStart = dp(10) }
         })
@@ -91,7 +94,7 @@ fun Activity.showReleaseNotesDialog(
             text = LocalDate.parse(release.date).format(dateFormat)
             textSize = 14f
             typeface = teko
-            setTextColor(secondary)
+            setTextColor(palette.ink2)
             gravity = Gravity.END
             layoutParams = LinearLayout.LayoutParams(0, wrap, 1f)
         })
@@ -117,7 +120,7 @@ fun Activity.showReleaseNotesDialog(
                 textSize = 16f
                 typeface = teko
                 setLineSpacing(0f, 1.1f)
-                setTextColor(primary)
+                setTextColor(palette.ink)
                 layoutParams = LinearLayout.LayoutParams(0, wrap, 1f)
             })
             content.addView(row)
@@ -142,8 +145,8 @@ fun Activity.showReleaseNotesDialog(
         textSize = 16f
         typeface = teko
         gravity = Gravity.CENTER
-        setTextColor(Color.rgb(17, 17, 17))
-        setBackgroundResource(R.drawable.seg_selected)
+        setTextColor(palette.accentInk)
+        background = filled(9 * d)
         isClickable = true; isFocusable = true
         layoutParams = LinearLayout.LayoutParams(match, dp(44)).also { it.topMargin = dp(18) }
         setOnClickListener { dialog.dismiss() }
