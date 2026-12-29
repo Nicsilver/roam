@@ -1,6 +1,7 @@
 package com.nic.roam
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Context
 import android.content.SharedPreferences
@@ -17,13 +18,18 @@ import android.location.LocationManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.util.AttributeSet
 import android.util.TypedValue
+import android.view.GestureDetector
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.ViewTreeObserver
 import android.view.WindowInsets
 import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityManager
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.FrameLayout
 import android.widget.ImageView
@@ -90,6 +96,18 @@ class SettingsPage(context: Context, attrs: AttributeSet? = null) : FrameLayout(
     private var listScroll: ScrollView? = null
     private var subScroll: ScrollView? = null
     private var listY = 0
+    private var levelTitle: View? = null
+
+    // The right half side by side, which is all a change of level rebuilds there.
+    private var pane: LinearLayout? = null
+    private var paneW = 0
+    private var paneH = 0
+    // How many of the binders belong to the list beside it.
+    private var listBinders = 0
+    private val selectors = mutableMapOf<Sub, (Boolean) -> Unit>()
+
+    private var gpsStatus = ""
+    private var gpsStatusAt = 0L
 
     // Each puts the current values into the views built by the last render.
     private val binders = mutableListOf<() -> Unit>()
@@ -166,6 +184,8 @@ class SettingsPage(context: Context, attrs: AttributeSet? = null) : FrameLayout(
         isOpen = true
         sub = null
         listY = 0
+        // Before it shows, so the last visit's subpage is not what gets announced.
+        namePane(this, "Settings")
         visibility = VISIBLE
         speed.swipeEnabled = false
         speed.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
@@ -181,10 +201,7 @@ class SettingsPage(context: Context, attrs: AttributeSet? = null) : FrameLayout(
         handler.removeCallbacks(timeout)
         setBackCallback(false)
         visibility = GONE
-        removeAllViews()
-        binders.clear()
-        listScroll = null
-        subScroll = null
+        discardViews()
         speed.showPreview(null)
         speed.swipeEnabled = true
         speed.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
@@ -197,23 +214,47 @@ class SettingsPage(context: Context, attrs: AttributeSet? = null) : FrameLayout(
     }
 
     private fun show(next: Sub?) {
+        val previous = sub
         val deeper = next != null
         sub = next
-        subScroll = null
-        render()
+        val half = pane
+        if (half != null) {
+            fillPane(half)
+        } else {
+            subScroll = null
+            render()
+        }
         keepAwake()
-        val view = getChildAt(0) ?: return
-        val moving = if (twoPane) (view as ViewGroup).getChildAt(1) else view
+        val moving = half ?: getChildAt(0) ?: return
+        val target = if (deeper) levelTitle else listScroll?.findViewWithTag<View>(previous)
         moving.alpha = 0f
         moving.translationX = (if (deeper) dp(24) else -dp(24)).toFloat()
-        moving.animate().alpha(1f).translationX(0f).setDuration(TRANSITION_MS).start()
+        // Focus waits for the slide: a screen reader skips what is still transparent.
+        moving.animate().alpha(1f).translationX(0f).setDuration(TRANSITION_MS)
+            .withEndAction { target?.let { focus(it) } }.start()
+    }
+
+    // Keyboard focus only takes outside touch mode, accessibility focus only with a screen reader.
+    private fun focus(view: View) {
+        view.requestFocus()
+        view.performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null)
     }
 
     /** Restarts the auto close. The page is static, so it is the one thing that could burn in. */
     fun keepAwake() {
         if (!isOpen) return
         handler.removeCallbacks(timeout)
-        handler.postDelayed(timeout, TIMEOUT_MS)
+        handler.postDelayed(timeout, timeoutMs())
+    }
+
+    // Longer where the system's "time to take action" or an accessibility service asks for it.
+    private fun timeoutMs(): Long {
+        if (Build.VERSION.SDK_INT < 29) return TIMEOUT_MS
+        return context.getSystemService(AccessibilityManager::class.java)
+            .getRecommendedTimeoutMillis(
+                TIMEOUT_MS.toInt(),
+                AccessibilityManager.FLAG_CONTENT_CONTROLS or AccessibilityManager.FLAG_CONTENT_TEXT
+            ).toLong()
     }
 
     fun onPause() = handler.removeCallbacks(timeout)
@@ -258,13 +299,21 @@ class SettingsPage(context: Context, attrs: AttributeSet? = null) : FrameLayout(
         "$width $height $paddingLeft $paddingTop $paddingRight $paddingBottom"
     }
 
-    private fun render() {
-        listScroll?.let { listY = it.scrollY }
-        val subY = subScroll?.scrollY ?: 0
-        binders.clear()
+    private fun discardViews() {
         removeAllViews()
+        binders.clear()
+        selectors.clear()
         listScroll = null
         subScroll = null
+        pane = null
+        levelTitle = null
+    }
+
+    private fun render() {
+        // A list that has not been laid out yet has nothing to remember.
+        listScroll?.let { if (it.isLaidOut) listY = it.scrollY }
+        val subY = subScroll?.scrollY ?: 0
+        discardViews()
         geometry = geometryNow()
 
         // The readout's padding carries the camera cutout's safe insets.
@@ -275,16 +324,29 @@ class SettingsPage(context: Context, attrs: AttributeSet? = null) : FrameLayout(
         if (twoPane) buildTwoPane(w, h) else buildOnePane(w, h)
         refresh()
 
-        listScroll?.let { s ->
-            s.post {
+        val list = listScroll
+        val page = subScroll
+        beforeNextDraw {
+            list?.let { s ->
                 s.scrollTo(0, listY)
                 // After a rotation the open subpage's row may be below the fold.
                 if (twoPane) s.findViewWithTag<View>(sub ?: Sub.DIGITS)?.let {
                     it.requestRectangleOnScreen(Rect(0, 0, it.width, it.height), true)
                 }
             }
+            page?.scrollTo(0, subY)
         }
-        subScroll?.let { s -> s.post { s.scrollTo(0, subY) } }
+    }
+
+    // Scroll positions only take once laid out, and a posted restore would show a frame at the top.
+    private fun beforeNextDraw(action: () -> Unit) {
+        viewTreeObserver.addOnPreDrawListener(object : ViewTreeObserver.OnPreDrawListener {
+            override fun onPreDraw(): Boolean {
+                viewTreeObserver.removeOnPreDrawListener(this)
+                action()
+                return true
+            }
+        })
     }
 
     private fun buildOnePane(w: Int, h: Int) {
@@ -295,12 +357,15 @@ class SettingsPage(context: Context, attrs: AttributeSet? = null) : FrameLayout(
         val content = if (shown == null) firstLevel(compact = false) else subPage(shown, gap = 16)
         content.setPadding(dp(16), 0, dp(16), bottomSpace(16))
         refresh()
+        levelTitle = header.getChildAt(1).apply { isFocusable = true }
+        // On the page, which outlives the levels: screen readers move to the top of a new pane.
+        namePane(this, shown?.title ?: "Settings")
 
         // The box sizes are for a 915 dp tall phone and shrink with shorter screens. It gives
         // up a little more where that saves the list from scrolling.
         val boxDp = if (shown == null) 168 else 320
         val most = min(dp(boxDp), (boxDp * h.toFloat() / 866).roundToInt())
-        val below = dp(if (shown == null) 8 else 16)
+        val below = dp(if (shown == null) 20 else 16)
         val rest = h - dp(3) - heightAt(header, columnW) - below - heightAt(content, columnW)
         val box = rest.coerceIn(min(dp(112), most), most)
 
@@ -316,6 +381,8 @@ class SettingsPage(context: Context, attrs: AttributeSet? = null) : FrameLayout(
     }
 
     private fun heightAt(v: View, width: Int): Int {
+        // Measured before it is attached, it would resolve left-to-right and its icons stay so.
+        v.layoutDirection = speed.layoutDirection
         v.measure(
             MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
             MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
@@ -335,27 +402,55 @@ class SettingsPage(context: Context, attrs: AttributeSet? = null) : FrameLayout(
         listScroll = scroller(list)
         left.addView(listScroll, LinearLayout.LayoutParams(MATCH, 0, 1f).apply { topMargin = dp(2) })
         row.addView(left, LinearLayout.LayoutParams(leftW, MATCH))
+        namePane(this, "Settings")
+        listBinders = binders.size
 
         val rightW = min(w - leftW - dp(48), dp(MAX_COLUMN_DP))
+        // Wider than its cards, so the scroll thumb has room beside them.
+        val side = dp(PANE_SIDE_DP)
+        paneW = rightW + 2 * side
+        paneH = h
         val right = vertical()
-        val content = subPage(shown, gap = 12)
-        content.setPadding(0, 0, 0, bottomSpace(20))
-        refresh()
-        val contentH = heightAt(content, rightW)
-        val title = text(shown.title, 17f, palette.ink, medium, lineSp = 22f)
-        heading(title)
-        val titleH = sp(22f).roundToInt() + dp(10)
-        val box = max(h - titleH - contentH, (h * 0.4f).toInt())
-        right.addView(readoutBox(0.8f), LinearLayout.LayoutParams(MATCH, box))
-        right.addView(title, rowParams().apply { marginStart = dp(20); bottomMargin = dp(10) })
-        subScroll = scroller(content)
-        right.addView(subScroll, LinearLayout.LayoutParams(MATCH, 0, 1f))
-        row.addView(right, LinearLayout.LayoutParams(rightW, MATCH).apply {
-            marginStart = dp(24)
-            marginEnd = dp(24)
+        pane = right
+        fillPane(right)
+        row.addView(right, LinearLayout.LayoutParams(paneW, MATCH).apply {
+            marginStart = dp(24) - side
+            marginEnd = dp(24) - side
         })
 
         addView(row, LayoutParams(leftW + rightW + dp(48), MATCH, Gravity.CENTER_HORIZONTAL))
+    }
+
+    private fun fillPane(right: LinearLayout) {
+        val shown = sub ?: Sub.DIGITS
+        binders.subList(listBinders, binders.size).clear()
+        right.removeAllViews()
+        for ((page, select) in selectors) select(page == shown)
+
+        val side = dp(PANE_SIDE_DP)
+        val content = subPage(shown, gap = 12)
+        content.setPadding(side, 0, side, bottomSpace(20))
+        refresh()
+        val contentH = heightAt(content, paneW)
+        val title = text(shown.title, 17f, palette.ink, medium, lineSp = 22f)
+        heading(title)
+        title.isFocusable = true
+        levelTitle = title
+        val titleH = sp(22f).roundToInt() + dp(10)
+        val top = dp(12)
+        val box = max(paneH - top - titleH - contentH, (paneH * 0.4f).toInt())
+        right.addView(readoutBox(0.8f), LinearLayout.LayoutParams(MATCH, box).apply {
+            topMargin = top
+            marginStart = side
+            marginEnd = side
+        })
+        right.addView(title, rowParams().apply {
+            marginStart = side + dp(20)
+            bottomMargin = dp(10)
+        })
+        subScroll = scroller(content)
+        right.addView(subScroll, LinearLayout.LayoutParams(MATCH, 0, 1f))
+        namePane(right, shown.title)
     }
 
     // Keeps the last row above the system gesture area.
@@ -369,7 +464,7 @@ class SettingsPage(context: Context, attrs: AttributeSet? = null) : FrameLayout(
         return max(dp(least), gesture - speed.paddingBottom)
     }
 
-    private fun header(title: String): View {
+    private fun header(title: String): LinearLayout {
         val row = LinearLayout(context).apply {
             gravity = Gravity.CENTER_VERTICAL
             minimumHeight = dp(52)
@@ -391,21 +486,32 @@ class SettingsPage(context: Context, attrs: AttributeSet? = null) : FrameLayout(
     }
 
     // The room the readout is drawn in, with the reason for a missing speed under it.
+    @SuppressLint("ClickableViewAccessibility")
     private fun readoutBox(scale: Float): View {
         val box = FrameLayout(context)
         val status = text("", 14f, palette.ink, regular).apply {
             gravity = Gravity.CENTER
-            setPadding(dp(16), dp(4), dp(16), 0)
+            setPadding(dp(16), dp(16), dp(16), 0)
         }
         box.addView(status, LayoutParams(MATCH, WRAP, Gravity.BOTTOM))
         box.isFocusable = true
         box.contentDescription = "Close settings"
         box.setOnClickListener { close() }
+        // As on the readout itself: a swipe or a drag across it is not a tap.
+        val taps = GestureDetector(context, object : GestureDetector.SimpleOnGestureListener() {
+            override fun onDown(e: MotionEvent) = true
+            override fun onSingleTapUp(e: MotionEvent) = box.performClick()
+        })
+        box.setOnTouchListener { _, event ->
+            taps.onTouchEvent(event)
+            true
+        }
         box.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
-            val bottom = if (status.visibility == VISIBLE) status.top else box.height
-            val rect = Rect(0, 0, box.width, bottom)
+            val warning = status.visibility == VISIBLE
+            val rect = Rect(0, 0, box.width, if (warning) status.top else box.height)
             offsetDescendantRectToMyCoords(box, rect)
-            speed.showPreview(RectF(rect), scale)
+            // The trip lines make way for the warning, so the digits keep their size.
+            speed.showPreview(RectF(rect), scale, bare = warning)
         }
         binders += {
             val message = statusMessage()
@@ -420,7 +526,17 @@ class SettingsPage(context: Context, attrs: AttributeSet? = null) : FrameLayout(
         return box
     }
 
+    // Refreshed on every fix and slider step, and each query is a call into the system.
     private fun statusMessage(): String {
+        val now = SystemClock.elapsedRealtime()
+        if (gpsStatusAt == 0L || now - gpsStatusAt >= STATUS_MS) {
+            gpsStatusAt = now
+            gpsStatus = queryStatus()
+        }
+        return gpsStatus
+    }
+
+    private fun queryStatus(): String {
         val lm = context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
         val gpsOn = try {
             lm.isProviderEnabled(LocationManager.GPS_PROVIDER)
@@ -438,13 +554,13 @@ class SettingsPage(context: Context, attrs: AttributeSet? = null) : FrameLayout(
     // ---- Levels
 
     private fun firstLevel(compact: Boolean, current: Sub? = null): LinearLayout {
-        val min = if (compact) 60 else 68
+        val min = if (compact) 60 else 64
         val content = vertical()
         // Tighter than the subpages, so all of the first level fits under the readout.
         val gap = 12
         group(
             content, 0,
-            unitRow(compact),
+            unitRow(),
             sliderRow(brightness, compact, R.drawable.ic_brightness)
         )
         group(
@@ -568,6 +684,13 @@ class SettingsPage(context: Context, attrs: AttributeSet? = null) : FrameLayout(
                 i == 0, i == cards.lastIndex, card.clickable, card.selected
             )
             group.addView(card.view, rowParams(top = if (i == 0) 0 else 2))
+            (card.view.tag as? Sub)?.let { page ->
+                selectors[page] = { on ->
+                    card.view.isSelected = on
+                    card.view.background =
+                        cardBackground(i == 0, i == cards.lastIndex, card.clickable, on)
+                }
+            }
         }
         parent.addView(group, rowParams(top = top))
     }
@@ -649,7 +772,7 @@ class SettingsPage(context: Context, attrs: AttributeSet? = null) : FrameLayout(
         }, LinearLayout.LayoutParams(dp(22), dp(22)).apply { marginStart = dp(16) })
         row.setOnClickListener {
             // Side by side the row may already be the open one, without having been opened.
-            if (current == page) sub = page else show(page)
+            if (twoPane && page == (sub ?: Sub.DIGITS)) sub = page else show(page)
         }
         return Card(row, clickable = true, selected = page == current)
     }
@@ -755,9 +878,9 @@ class SettingsPage(context: Context, attrs: AttributeSet? = null) : FrameLayout(
         return Card(row, clickable = false)
     }
 
-    private fun unitRow(compact: Boolean): Card {
-        val row = row(if (compact) 60 else 68)
-        row.padRow(top = if (compact) 6 else 8, bottom = if (compact) 6 else 8, side = 8)
+    private fun unitRow(): Card {
+        val row = row(60)
+        row.padRow(top = 6, bottom = 6, side = 8)
         for (unit in SpeedUnit.entries) {
             val knots = unit == SpeedUnit.KNOTS
             val button = text(
@@ -793,7 +916,7 @@ class SettingsPage(context: Context, attrs: AttributeSet? = null) : FrameLayout(
             // km/h and mph take 40% each, knots 20%.
             row.addView(
                 button,
-                LinearLayout.LayoutParams(0, dp(if (compact) 48 else 52), if (knots) 1f else 2f)
+                LinearLayout.LayoutParams(0, dp(48), if (knots) 1f else 2f)
             )
         }
         return Card(row, clickable = false)
@@ -869,10 +992,7 @@ class SettingsPage(context: Context, attrs: AttributeSet? = null) : FrameLayout(
         palette = choice
         prefs.edit().putString(Palette.KEY, choice.id).apply()
         render()
-        post {
-            findViewWithTag<View>(choice.id)
-                ?.performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null)
-        }
+        post { findViewWithTag<View>(choice.id)?.let { focus(it) } }
     }
 
     // Dimmed rows stay in place, locked. The card keeps its colour, only the content fades.
@@ -909,6 +1029,10 @@ class SettingsPage(context: Context, attrs: AttributeSet? = null) : FrameLayout(
                 if (checked != null) event.isChecked = checked()
             }
         }
+    }
+
+    private fun namePane(v: View, title: String) {
+        if (Build.VERSION.SDK_INT >= 28) v.accessibilityPaneTitle = title
     }
 
     private fun heading(v: View) {
@@ -949,6 +1073,8 @@ class SettingsPage(context: Context, attrs: AttributeSet? = null) : FrameLayout(
     companion object {
         private const val TIMEOUT_MS = 60_000L
         private const val TRANSITION_MS = 180L
+        private const val STATUS_MS = 1_000L
+        private const val PANE_SIDE_DP = 8
         private const val MAX_COLUMN_DP = 480
         private const val MATCH = ViewGroup.LayoutParams.MATCH_PARENT
         private const val WRAP = ViewGroup.LayoutParams.WRAP_CONTENT

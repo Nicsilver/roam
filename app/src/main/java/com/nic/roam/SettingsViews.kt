@@ -1,5 +1,6 @@
 package com.nic.roam
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
@@ -148,6 +149,8 @@ internal class SwatchGrid(context: Context) : ViewGroup(context) {
 }
 
 /** A thick rounded track with a round thumb that stays inside its ends. */
+// The SeekBar mirrors the whole track in right-to-left, so a START fill would be flipped twice.
+@SuppressLint("RtlHardcoded")
 internal fun SeekBar.styleAsSlider(palette: Palette) {
     fun pill(colour: Int) = GradientDrawable().apply {
         cornerRadius = dp(4).toFloat()
@@ -170,7 +173,7 @@ internal fun SeekBar.styleAsSlider(palette: Palette) {
     val track = LayerDrawable(
         arrayOf(
             pill(ink and 0x00FFFFFF or (46 shl 24)),
-            ClipDrawable(pill(accent), Gravity.START, ClipDrawable.HORIZONTAL)
+            ClipDrawable(pill(accent), Gravity.LEFT, ClipDrawable.HORIZONTAL)
         )
     )
     track.setId(0, android.R.id.background)

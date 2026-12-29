@@ -5,6 +5,7 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Typeface
 import android.os.Build
@@ -97,14 +98,18 @@ class SpeedView(context: Context, attrs: AttributeSet? = null) : View(context, a
 
     private var previewBox: RectF? = null
     private var previewScale = 1f
+    private var previewBare = false
+    private val inkBounds = Rect()
 
     /**
      * While the settings page is open the block sits still in [box] instead of roaming, drawn at
      * [scale] of its real size or smaller if it would not fit. Null puts it back in its slot.
+     * [bare] leaves out the trip lines and the GPS hint.
      */
-    fun showPreview(box: RectF?, scale: Float = 1f) {
+    fun showPreview(box: RectF?, scale: Float = 1f, bare: Boolean = false) {
         previewBox = box
         previewScale = scale
+        previewBare = bare
         if (box != null) indicatorHideAt = 0L
         invalidate()
     }
@@ -292,12 +297,13 @@ class SpeedView(context: Context, attrs: AttributeSet? = null) : View(context, a
         val smallSize = baseSize * 0.11f * labelScale * fit
         // Not label-scaled: at large label sizes this line would outgrow the screen width.
         val hintSize = baseSize * 0.11f
-        val hintLine = if (!hasFix && !hadFix) "searching for GPS" else null
-        val statsLine = statsLine(
+        val bare = previewBox != null && previewBare
+        val hintLine = if (!bare && !hasFix && !hadFix) "searching for GPS" else null
+        val statsLine = if (bare) null else statsLine(
             if (showMax && maxKmh > 0f) (maxKmh * unit.perKmh).roundToInt() else null,
             if (showAverage) averageKmh?.let { (it * unit.perKmh).roundToInt() } else null
         )
-        val distanceLine = if (showDistance) distanceLabel(distanceM, unit) else null
+        val distanceLine = if (!bare && showDistance) distanceLabel(distanceM, unit) else null
         val tripLines = listOfNotNull(statsLine, distanceLine)
         val hintUnderLines = hintLine != null && tripLines.isNotEmpty()
 
@@ -323,7 +329,7 @@ class SpeedView(context: Context, attrs: AttributeSet? = null) : View(context, a
             if (showHeading && hasFix && headingDeg >= 0f) headingLabel(headingDeg) else null
         // Average and distance keep changing on the way, and the block's size decides where it
         // sits, so it is sized for their widest values or the readout would creep between moves.
-        val steadyBlock = showAverage || showDistance
+        val steadyBlock = !bare && (showAverage || showDistance)
 
         // Each label line is a fixed gap plus its own size, so large labels do not open up a
         // wide hole under the digits. At 100% this matches the original spacing.
@@ -383,13 +389,16 @@ class SpeedView(context: Context, attrs: AttributeSet? = null) : View(context, a
             if (mirror) canvas.scale(-1f, 1f, w / 2f, h / 2f)
         } else {
             // Everything that gets drawn: a hint outside the block and the tail of "avg" too.
-            var drawnH = blockH
+            // The digits' ink starts below their slot's top; the box has no room for that air.
+            paint.getTextBounds("0", 0, 1, inkBounds)
+            val air = (digitsH + inkBounds.top).coerceAtLeast(0f)
+            var drawnH = blockH - air
             if (hintLine != null && !hintUnderLines) drawnH += gap + hintSize * HINT_ADVANCE
-            if (showAverage && !showDistance) drawnH += smallSize * 0.3f
+            if (!bare && showAverage && !showDistance) drawnH += smallSize * 0.3f
             val k = minOf(previewScale, box.width() * 0.94f / blockW, box.height() / drawnH)
             canvas.translate(box.centerX(), box.centerY())
             canvas.scale(if (mirror) -k else k, k)
-            canvas.translate(-w / 2f, -(top + drawnH / 2f))
+            canvas.translate(-w / 2f, -(top + air + drawnH / 2f))
         }
 
         val tint = if (colorShift) driftedColor(t) else baseColor
