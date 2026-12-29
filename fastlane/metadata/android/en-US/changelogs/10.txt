@@ -1,0 +1,3 @@
+New settings page: everything in short groups, with your speed live at the top while you change things.
+App colour: pick white, orange, blue, sea, moss, straw, red or violet. White is the new default; pick Orange to get the old look back.
+New app icon.

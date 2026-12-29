@@ -11,6 +11,12 @@ object ReleaseNotes {
     fun since(lastSeenCode: Int) = all.filter { it.code > lastSeenCode }
 
     val all = listOf(
+        Release(10, "1.5.0", "2026-12-30", listOf(
+            "New settings page with everything in short groups and your speed live at the top",
+            "App colour: white, orange, blue, sea, moss, straw, red or violet",
+            "White is the new default; pick Orange to get the old look back",
+            "New app icon",
+        )),
         Release(9, "1.4.0", "2026-12-24", listOf(
             "Show decimals: one decimal on the speed, off by default",
         )),
