@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="store/readme/banner-gauge.svg" width="100%" alt="Roam, a GPS speedometer">
+  <img src="store/readme/banner.svg" width="100%" alt="Roam, a GPS speedometer">
 </p>
 
 <p align="center">
