@@ -21,7 +21,7 @@ Leaving a map open all day just to see your speed is how OLED screens burn in. R
 
 ### Solid, outline, any of seven colours
 
-<img src="store/readme/digits.png" width="100%" alt="Solid and outline digits, the seven digit colours, and the trip lines under the speed">
+<img src="store/readme/digits.svg" width="100%" alt="Solid and outline digits, the seven digit colours, and the trip lines under the speed">
 
 The small lines are optional: max speed, moving average, distance and compass heading.
 
@@ -34,10 +34,10 @@ The small lines are optional: max speed, moving average, distance and compass he
 Roam can't go online at all. The only permission is location, used for the GPS speed. The APK is under 100 KB.
 
 <p align="center">
-  <a href="../../releases/latest"><picture><source media="(prefers-color-scheme: dark)" srcset="https://img.shields.io/github/v/release/Nicsilver/roam?label=version&style=flat-square&labelColor=2B2B2B&color=F1F0EC"><img alt="Latest version" src="https://img.shields.io/github/v/release/Nicsilver/roam?label=version&style=flat-square&labelColor=000000&color=6E6E6E"></picture></a>
-  <a href="../../releases"><picture><source media="(prefers-color-scheme: dark)" srcset="https://img.shields.io/github/downloads/Nicsilver/roam/total?label=GitHub%20downloads&style=flat-square&labelColor=2B2B2B&color=F1F0EC"><img alt="Downloads from GitHub" src="https://img.shields.io/github/downloads/Nicsilver/roam/total?label=GitHub%20downloads&style=flat-square&labelColor=000000&color=6E6E6E"></picture></a>
-  <a href="https://play.google.com/store/apps/details?id=com.nic.roam"><picture><source media="(prefers-color-scheme: dark)" srcset="https://img.shields.io/badge/Android-8%20and%20up-6E6E6E?style=flat-square&labelColor=2B2B2B&color=F1F0EC"><img alt="Android 8 and up" src="https://img.shields.io/badge/Android-8%20and%20up-6E6E6E?style=flat-square&labelColor=000000&color=6E6E6E"></picture></a>
-  <a href="LICENSE"><picture><source media="(prefers-color-scheme: dark)" srcset="https://img.shields.io/github/license/Nicsilver/roam?label=licence&style=flat-square&labelColor=2B2B2B&color=F1F0EC"><img alt="Licence: AGPL-3.0" src="https://img.shields.io/github/license/Nicsilver/roam?label=licence&style=flat-square&labelColor=000000&color=6E6E6E"></picture></a>
+  <a href="../../releases/latest"><picture><source media="(prefers-color-scheme: dark)" srcset="https://img.shields.io/github/v/release/Nicsilver/roam?label=version&style=flat-square&labelColor=2B2B2B&color=2D63B8"><img alt="Latest version" src="https://img.shields.io/github/v/release/Nicsilver/roam?label=version&style=flat-square&labelColor=000000&color=2D63B8"></picture></a>
+  <a href="../../releases"><picture><source media="(prefers-color-scheme: dark)" srcset="https://img.shields.io/github/downloads/Nicsilver/roam/total?label=GitHub%20downloads&style=flat-square&labelColor=2B2B2B&color=1F7A6D"><img alt="Downloads from GitHub" src="https://img.shields.io/github/downloads/Nicsilver/roam/total?label=GitHub%20downloads&style=flat-square&labelColor=000000&color=1F7A6D"></picture></a>
+  <a href="https://play.google.com/store/apps/details?id=com.nic.roam"><picture><source media="(prefers-color-scheme: dark)" srcset="https://img.shields.io/badge/Android-8%20and%20up-6E6E6E?style=flat-square&labelColor=2B2B2B&color=6B4FB8"><img alt="Android 8 and up" src="https://img.shields.io/badge/Android-8%20and%20up-6E6E6E?style=flat-square&labelColor=000000&color=6B4FB8"></picture></a>
+  <a href="LICENSE"><picture><source media="(prefers-color-scheme: dark)" srcset="https://img.shields.io/github/license/Nicsilver/roam?label=licence&style=flat-square&labelColor=2B2B2B&color=B93C35"><img alt="Licence: AGPL-3.0" src="https://img.shields.io/github/license/Nicsilver/roam?label=licence&style=flat-square&labelColor=000000&color=B93C35"></picture></a>
 </p>
 
 <details>
