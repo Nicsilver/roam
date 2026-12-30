@@ -15,7 +15,7 @@
 
 ### It moves
 
-<img src="store/readme/hour.svg" width="100%" alt="Twenty spots the readout can visit in an hour, one of them lit">
+<img src="store/readme/moves.svg" width="100%" alt="The speed sliding to a new spot on a black screen">
 
 Leaving a map open all day just to see your speed is how OLED screens burn in. Roam slides the number to a new spot every 1 to 10 minutes and spreads the spots evenly over the screen. The digits can also drift slowly in colour, and black pixels are off.
 
